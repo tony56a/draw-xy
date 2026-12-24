@@ -3,7 +3,7 @@ import { Sketch, type Tool } from './draw.ts';
 import { traceImage } from './importer.ts';
 import { startPreview } from './preview.ts';
 import { framePacket, MSG, packet } from './protocol.ts';
-import { loadStrokes, saveStrokes, seed } from './store.ts';
+import { loadStrokes, saveStrokes } from './store.ts';
 import { grantedPort, LatestWins, onPortPlugged, openSerial, type Transport } from './transport.ts';
 import { defaults, vectorize, type Result, type Vec } from './vectorize.ts';
 
@@ -14,7 +14,7 @@ const app = $('app');
 const pad = $<HTMLCanvasElement>('pad');
 const g = pad.getContext('2d')!;
 const sketch = new Sketch();
-sketch.strokes = loadStrokes() ?? seed();
+sketch.strokes = loadStrokes() ?? [];
 
 let frame: Result = { points: [], step: defaults.step, truncated: false };
 let link: { transport: Transport; queue: LatestWins } | null = null;

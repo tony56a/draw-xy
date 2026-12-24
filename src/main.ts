@@ -26,27 +26,54 @@ let saveTimer = 0;
 const rate = () => num('rate');
 const note = (text: string, err = false) => { $('note').textContent = text; $('note').classList.toggle('err', err); };
 
+/** Centered square viewport for the drawing, preserving its aspect ratio. */
+function padView() {
+  const r = pad.getBoundingClientRect();
+  const left = r.left + pad.clientLeft, top = r.top + pad.clientTop;
+  const w = pad.clientWidth, h = pad.clientHeight;
+  const size = Math.min(w, h);
+  return { left: left + (w - size) / 2, top: top + (h - size) / 2, size };
+}
+
 function render() {
   g.clearRect(0, 0, pad.width, pad.height);
+  const size = Math.min(pad.width, pad.height);
+  const ox = (pad.width - size) / 2, oy = (pad.height - size) / 2;
+  const s = Math.max(1, size / 800);
   g.strokeStyle = '#2b2752';
-  g.lineWidth = 1;
+  g.lineWidth = s;
   g.beginPath();
   for (let i = 1; i < 8; i++) {
-    const v = (i * pad.width) / 8;
-    g.moveTo(v, 0); g.lineTo(v, pad.height);
-    g.moveTo(0, v); g.lineTo(pad.width, v);
+    const v = (i * size) / 8;
+    g.moveTo(ox + v, oy); g.lineTo(ox + v, oy + size);
+    g.moveTo(ox, oy + v); g.lineTo(ox + size, oy + v);
   }
   g.stroke();
+  g.strokeRect(ox + s / 2, oy + s / 2, size - s, size - s);
   g.strokeStyle = '#f1e9ff';
-  g.lineWidth = 4;
+  g.lineWidth = 4 * s;
   g.lineJoin = g.lineCap = 'round';
-  for (const s of sketch.visible) {
+  for (const st of sketch.visible) {
     g.beginPath();
-    for (const p of s) g.lineTo(((p.x + 1) / 2) * pad.width, ((1 - p.y) / 2) * pad.height);
-    if (s.length === 1) g.lineTo(((s[0].x + 1) / 2) * pad.width + 0.1, ((1 - s[0].y) / 2) * pad.height);
+    for (const p of st) g.lineTo(ox + ((p.x + 1) / 2) * size, oy + ((1 - p.y) / 2) * size);
+    if (st.length === 1) g.lineTo(ox + ((st[0].x + 1) / 2) * size + 0.1, oy + ((1 - st[0].y) / 2) * size);
     g.stroke();
   }
 }
+
+function fitPad() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = Math.max(1, Math.round(pad.clientWidth * dpr));
+  const h = Math.max(1, Math.round(pad.clientHeight * dpr));
+  if (pad.width !== w || pad.height !== h) {
+    pad.width = w;
+    pad.height = h;
+    render();
+  }
+}
+new ResizeObserver(fitPad).observe(pad);
+addEventListener('resize', fitPad);
+fitPad();
 
 function send() {
   if (!link) return;
@@ -77,9 +104,9 @@ function update() {
 
 // ---- Drawing with touch, pen or mouse
 function toNorm(e: PointerEvent): Vec {
-  const r = pad.getBoundingClientRect();
-  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-  const p = { x: clamp(((e.clientX - r.left) / r.width) * 2 - 1), y: clamp(1 - ((e.clientY - r.top) / r.height) * 2) };
+  const v = padView();
+  const clamp = (n: number) => Math.max(-1, Math.min(1, n));
+  const p = { x: clamp(((e.clientX - v.left) / v.size) * 2 - 1), y: clamp(1 - ((e.clientY - v.top) / v.size) * 2) };
   // A finger covers what it is placing, so text sits above it.
   if (sketch.tool === 'text' && e.pointerType !== 'mouse') p.y = Math.min(1, p.y + 0.16);
   return p;
@@ -88,6 +115,8 @@ function toNorm(e: PointerEvent): Vec {
 let active: number | null = null;
 let lastPen = -Infinity; // time of the last stylus touch, for palm rejection
 pad.addEventListener('pointerdown', e => {
+  const v = padView();
+  if (e.clientX < v.left || e.clientX > v.left + v.size || e.clientY < v.top || e.clientY > v.top + v.size) return;
   if (e.pointerType === 'pen') lastPen = performance.now();
   else if (e.pointerType === 'touch' && performance.now() - lastPen < 3000) return; // palm while using a stylus
   if (active !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -114,6 +143,28 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
 pad.addEventListener('contextmenu', e => e.preventDefault()); // long press must not open a menu
 
 // ---- Tools
+const dock = $('dock');
+const dockToggle = $('toggle-dock');
+function setDock(open: boolean) {
+  dock.hidden = !open;
+  dockToggle.setAttribute('aria-expanded', String(open));
+  const label = open ? 'Hide tools' : 'Show tools';
+  dockToggle.setAttribute('aria-label', label);
+  dockToggle.title = label;
+}
+dockToggle.onclick = () => setDock(dock.hidden !== false);
+
+const scopePane = $('pane-scope');
+const scopeToggle = $('toggle-scope');
+function setScope(open: boolean) {
+  scopePane.hidden = !open;
+  app.dataset.scope = open ? 'open' : 'closed';
+  scopeToggle.setAttribute('aria-expanded', String(open));
+  const label = open ? 'Hide scope' : 'Show scope';
+  scopeToggle.setAttribute('aria-label', label);
+  scopeToggle.title = label;
+}
+scopeToggle.onclick = () => setScope(scopePane.hidden !== false);
 const hints: Record<Tool, string> = {
   pen: 'Drag to draw.',
   line: 'Drag to draw a straight line.',
@@ -178,6 +229,8 @@ for (const id of ['step', 'dwell', 'rate', 'optimize']) input(id).addEventListen
 
 document.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach(tab => tab.addEventListener('click', () => {
   app.dataset.pane = tab.dataset.pane;
+  if (tab.dataset.pane !== 'draw') setDock(false);
+  setScope(tab.dataset.pane === 'scope');
   document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
 }));
 

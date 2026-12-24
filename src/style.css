@@ -58,6 +58,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .gear { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; background: var(--conn); }
+.toggle { background: var(--tool); }
+.toggle.scope { background: var(--act); display: none; }
+.toggle[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .connect { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 500; background: var(--conn); }
 .connect svg { width: 20px; height: 20px; }
 .connect[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
@@ -66,10 +69,23 @@ svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; s
 .tabs .key { min-height: 44px; font-weight: 500; background: var(--tab); }
 .tabs .key[aria-selected="true"] { background: var(--accent); }
 
-main { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; gap: 12px; align-content: start; }
-.pane { display: none; gap: 8px; min-width: 0; align-content: start; }
+main { min-height: 0; overflow: hidden; overscroll-behavior: contain; display: grid; gap: 12px; align-content: stretch; }
+.pane { display: none; gap: 8px; min-width: 0; min-height: 0; align-content: start; }
 .app[data-pane="draw"] #pane-draw, .app[data-pane="scope"] #pane-scope { display: grid; }
 .app:not([data-pane="draw"]) .dock { display: none; }
+#pane-draw {
+  position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  gap: 0; align-content: stretch;
+}
+#pane-draw #pad { width: 100%; height: 100%; min-width: 0; min-height: 0; aspect-ratio: auto; margin: 0; }
+#pane-draw .hint, #pane-draw .note {
+  position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px);
+  padding: 2px 10px; border-radius: 999px; background: rgba(22, 19, 43, .72); color: #dcd6f2;
+  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#pane-draw .hint { bottom: 12px; }
+#pane-draw .note { bottom: 42px; }
+#pane-draw .note:empty { display: none; }
 
 .crt {
   display: block; aspect-ratio: 1; background: var(--crt); border: 2px solid var(--crt-line); border-radius: 16px;
@@ -127,10 +143,12 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent-s
 @media (min-width: 900px) {
   .tabs { display: none; }
   .app { grid-template-rows: auto minmax(0, 1fr) auto; }
-  main { grid-template-columns: 1fr 1fr; align-items: start; }
+  main { grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .app[data-scope="closed"] main { grid-template-columns: minmax(0, 1fr); }
   .pane, .app[data-pane] .pane { display: grid; }
   .app[data-pane] .dock { display: grid; }
-  .pad { width: 100%; }
+  .toggle.scope { display: grid; }
+  .pad { width: min(100%, max(200px, calc(100dvh - 190px))); }
   .tool, .act { min-height: 52px; }
   dialog { margin: auto; border-radius: 20px; box-shadow: 0 12px 48px rgba(55,47,77,.3); }
 }

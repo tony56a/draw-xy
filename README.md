@@ -9,6 +9,7 @@ Draw on a touch screen (or with a mouse), send the result to an XY oscilloscope 
     npm run build    # dist/index.html, a single self-contained file
 
 Web Serial needs Chrome or Edge (Chrome 148 or later on Android) and a secure context (localhost or https).
+On Android the page uses the WebUSB serial polyfill, because Chrome's Web Serial does not see every CDC device there.
 
 ## Text
 Pick **Text (T)**, type in the box (Enter-free, multi-line is fine), set the size, then click or
@@ -49,7 +50,7 @@ The page is built for Chrome on Android with the latest Web Serial (wired USB). 
 finger or stylus, with tools in a thumb-height dock. Scope is a tab on a phone and a side panel on a wide
 screen. Beam, import and preview settings sit behind the gear button in a sheet. The drawing is kept across reloads.
 
-- **Link:** a single Connect button, USB CDC serial only. WebUSB and the baud field are gone.
+- **Link:** a single Connect button. Desktop uses Web Serial; Android uses the WebUSB serial polyfill (`web-serial-polyfill`) so CDC devices show up reliably. The baud field is gone.
 - **Baud:** a native USB CDC port ignores it, so the page passes a fixed 115200 because open() requires a value.
 - **DTR/RTS:** asserted after opening, for firmware that waits for the host.
 - **Reconnect:** a port you approved once is reopened on load and whenever it is plugged back in, until you press Disconnect.

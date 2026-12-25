@@ -4,7 +4,7 @@ import { traceImage } from './importer.ts';
 import { startPreview } from './preview.ts';
 import { framePacket, MSG, packet } from './protocol.ts';
 import { loadStrokes, saveStrokes } from './store.ts';
-import { grantedPort, LatestWins, onPortPlugged, openSerial, type Transport } from './transport.ts';
+import { grantedPort, LatestWins, onPortPlugged, openSerial, serialSupported, type SerialPortLike, type Transport } from './transport.ts';
 import { defaults, vectorize, type Result, type Vec } from './vectorize.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -266,7 +266,7 @@ async function disconnect(reason = 'Not connected') {
   await old?.transport.close().catch(() => {});
 }
 
-async function connect(port?: SerialPort, silent = false) {
+async function connect(port?: SerialPortLike, silent = false) {
   if (link) return;
   try {
     const transport = await openSerial(() => void disconnect('Device unplugged'), port);
@@ -293,8 +293,8 @@ $('connect').onclick = () => {
 };
 onPortPlugged(port => { if (autoConnect && !link) void connect(port, true); });
 void grantedPort().then(port => { if (port) void connect(port, true); });
-if (!('serial' in navigator)) {
-  setStatus('Web Serial needs Chrome or Edge');
+if (!serialSupported()) {
+  setStatus('USB serial needs Chrome or Edge');
   ($('connect') as HTMLButtonElement).disabled = true;
 } else {
   setStatus('Not connected');

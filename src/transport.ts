@@ -1,5 +1,6 @@
 /**
- * USB CDC serial through Web Serial, plus a latest-wins send queue.
+ * USB CDC serial through Web Serial, with a WebUSB polyfill for Android, plus
+ * a latest-wins send queue.
  *
  * Assumptions about the device:
  *  - It enumerates as a standard CDC-ACM serial port (an RP2040 running Serial does).
@@ -9,21 +10,39 @@
  *  - Anything the device prints is read and discarded so its TX buffer never fills.
  */
 
+import { serial as usbSerial, SerialPort as UsbSerialPort } from 'web-serial-polyfill';
+
 export interface Transport {
   readonly name: string;
   write(data: Uint8Array<ArrayBuffer>): Promise<void>;
   close(): Promise<void>;
 }
 
+export type SerialPortLike = SerialPort | UsbSerialPort;
+
 const BAUD = 115200;
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+
+/** Android's Web Serial support cannot see some CDC devices; use WebUSB there. */
+function useUsbPolyfill(): boolean {
+  return 'usb' in navigator && (IS_ANDROID || !('serial' in navigator));
+}
+
+export function serialSupported(): boolean {
+  return useUsbPolyfill() || 'serial' in navigator;
+}
 
 /** Open a port. Pass one the site already has permission for, or omit it to show the chooser. */
-export async function openSerial(onLost: () => void, existing?: SerialPort): Promise<Transport> {
-  if (!('serial' in navigator)) throw new Error('Web Serial is not available in this browser');
-  const port = existing ?? (await navigator.serial.requestPort());
+export async function openSerial(onLost: () => void, existing?: SerialPortLike): Promise<Transport> {
+  if (!existing && !serialSupported()) throw new Error('Web Serial is not available in this browser');
+  const port: SerialPortLike = existing ?? (useUsbPolyfill()
+    ? await usbSerial.requestPort()
+    : await navigator.serial.requestPort());
   await port.open({ baudRate: BAUD, bufferSize: 32768 });
   await port.setSignals({ dataTerminalReady: true, requestToSend: true }).catch(() => {});
-  port.addEventListener('disconnect', onLost, { once: true });
+  const polyfill = port instanceof UsbSerialPort;
+  if (polyfill) navigator.usb.addEventListener('disconnect', onLost);
+  else port.addEventListener('disconnect', onLost, { once: true });
   const writer = port.writable!.getWriter();
   const reader = port.readable!.getReader();
   const drained = (async () => {
@@ -34,7 +53,8 @@ export async function openSerial(onLost: () => void, existing?: SerialPort): Pro
     name: 'USB serial',
     write: data => writer.write(data),
     async close() {
-      port.removeEventListener('disconnect', onLost);
+      if (polyfill) navigator.usb.removeEventListener('disconnect', onLost);
+      else port.removeEventListener('disconnect', onLost);
       await reader.cancel().catch(() => {});
       await drained;
       await writer.abort().catch(() => {});
@@ -45,15 +65,27 @@ export async function openSerial(onLost: () => void, existing?: SerialPort): Pro
 }
 
 /** A port the user already approved and that is plugged in now, if any. */
-export async function grantedPort(): Promise<SerialPort | undefined> {
-  if (!('serial' in navigator)) return undefined;
-  try { return (await navigator.serial.getPorts())[0]; } catch { return undefined; }
+export async function grantedPort(): Promise<SerialPortLike | undefined> {
+  try {
+    if (useUsbPolyfill()) return (await usbSerial.getPorts())[0];
+    if ('serial' in navigator) return (await navigator.serial.getPorts())[0];
+  } catch { /* blocked */ }
+  return undefined;
 }
 
 /** Call back when an approved device is plugged in. */
-export function onPortPlugged(cb: (port: SerialPort) => void) {
-  if (!('serial' in navigator)) return;
-  try { navigator.serial.addEventListener('connect', e => cb(e.target as SerialPort)); } catch { /* blocked */ }
+export function onPortPlugged(cb: (port: SerialPortLike) => void) {
+  try {
+    if (useUsbPolyfill()) {
+      navigator.usb.addEventListener('connect', e => {
+        const device = (e as Event & { device?: USBDevice }).device;
+        if (!device) return;
+        try { cb(new UsbSerialPort(device)); } catch { /* not a CDC serial device */ }
+      });
+      return;
+    }
+    if ('serial' in navigator) navigator.serial.addEventListener('connect', e => cb(e.target as SerialPort));
+  } catch { /* blocked */ }
 }
 
 /**
